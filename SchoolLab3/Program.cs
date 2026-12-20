@@ -24,6 +24,7 @@ while (true)
     Console.WriteLine("5. Add a staff member");
     Console.WriteLine("6. Show student counts by class");
     Console.WriteLine("7. Show grades by course");
+    Console.WriteLine("8. Show active courses");
     Console.WriteLine("0. Exit");
     Console.Write("Choose an option: ");
 
@@ -53,6 +54,9 @@ while (true)
                 break;
             case "7":
                 ShowCourseGrades(connectionString);
+                break;
+            case "8":
+                ShowActiveCourses(db);
                 break;
             case "0":
             case null:
@@ -347,4 +351,23 @@ string GetGradeLetter(decimal points)
         0m => "F",
         _ => "Unknown"
     };
+}
+
+void ShowActiveCourses(SchoolLab2Context db)
+{
+    var courses = db.Courses
+        .Where(course => course.IsActive)
+        .OrderBy(course => course.CourseName)
+        .ToList();
+
+    if (courses.Count == 0)
+    {
+        Console.WriteLine("No active courses found.");
+        return;
+    }
+
+    foreach (var course in courses)
+    {
+        Console.WriteLine(course.CourseName);
+    }
 }

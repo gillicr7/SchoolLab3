@@ -7,4 +7,6 @@ public class Course
     public string CourseName { get; set; } = null!;
 
     public virtual ICollection<Grade> Grades { get; set; } = new List<Grade>();
+    
+    public bool IsActive { get; set; }
 }
