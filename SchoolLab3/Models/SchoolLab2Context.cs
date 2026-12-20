@@ -13,6 +13,10 @@ public partial class SchoolLab2Context : DbContext
 
     public virtual DbSet<Course> Courses { get; set; }
 
+    public virtual DbSet<CourseRegistration> CourseRegistrations { get; set; }
+
+    public virtual DbSet<Department> Departments { get; set; }
+
     public virtual DbSet<Grade> Grades { get; set; }
 
     public virtual DbSet<PossibleGrade> PossibleGrades { get; set; }
@@ -51,6 +55,29 @@ public partial class SchoolLab2Context : DbContext
             entity.Property(e => e.CourseName).HasMaxLength(100);
         });
 
+        modelBuilder.Entity<CourseRegistration>(entity =>
+        {
+            entity.HasKey(e => new { e.StudentId, e.CourseId });
+            entity.ToTable("CourseRegistration");
+
+            entity.Property(e => e.StudentId).HasColumnName("StudentID");
+            entity.Property(e => e.CourseId).HasColumnName("CourseID");
+
+            entity.HasOne<Student>().WithMany()
+                .HasForeignKey(e => e.StudentId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            entity.HasOne<Course>().WithMany()
+                .HasForeignKey(e => e.CourseId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.ToTable("Department");
+            entity.Property(e => e.DepartmentId).HasColumnName("DepartmentID");
+        });
+
         modelBuilder.Entity<Grade>(entity =>
         {
             entity.HasKey(e => new { e.StudentId, e.CourseId }).HasName("PK__Grade__5E57FD615D91198E");
@@ -66,6 +93,10 @@ public partial class SchoolLab2Context : DbContext
                 .HasForeignKey(d => d.CourseId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK__Grade__CourseID__45F365D3");
+
+            entity.HasOne(d => d.CourseRegistration).WithOne()
+                .HasForeignKey<Grade>(d => new { d.StudentId, d.CourseId })
+                .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.HasOne(d => d.PossibleGrade).WithMany(p => p.Grades)
                 .HasForeignKey(d => d.PossibleGradeId)
@@ -106,6 +137,10 @@ public partial class SchoolLab2Context : DbContext
             entity.Property(e => e.FirstName).HasMaxLength(50);
             entity.Property(e => e.LastName).HasMaxLength(50);
             entity.Property(e => e.Role).HasMaxLength(30);
+            entity.Property(e => e.DepartmentId).HasColumnName("DepartmentID");
+
+            entity.HasOne(d => d.Department).WithMany()
+                .HasForeignKey(d => d.DepartmentId);
         });
 
         modelBuilder.Entity<Student>(entity =>

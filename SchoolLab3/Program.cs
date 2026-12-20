@@ -25,6 +25,9 @@ while (true)
     Console.WriteLine("6. Show student counts by class");
     Console.WriteLine("7. Show grades by course");
     Console.WriteLine("8. Show active courses");
+    Console.WriteLine("9. Show teachers per department");
+    Console.WriteLine("10. Show students, courses, and grades");
+    Console.WriteLine("11. Set a grade");
     Console.WriteLine("0. Exit");
     Console.Write("Choose an option: ");
 
@@ -57,6 +60,15 @@ while (true)
                 break;
             case "8":
                 ShowActiveCourses(db);
+                break;
+            case "9":
+                ShowTeachersPerDepartment(db);
+                break;
+            case "10":
+                ShowStudentOverview(db);
+                break;
+            case "11":
+                SetGrade(db);
                 break;
             case "0":
             case null:
@@ -353,6 +365,8 @@ string GetGradeLetter(decimal points)
     };
 }
 
+// New Methods for Lab4
+
 void ShowActiveCourses(SchoolLab2Context db)
 {
     var courses = db.Courses
@@ -369,5 +383,171 @@ void ShowActiveCourses(SchoolLab2Context db)
     foreach (var course in courses)
     {
         Console.WriteLine(course.CourseName);
+    }
+}
+
+void ShowTeachersPerDepartment(SchoolLab2Context db)
+{
+    var departments = db.Departments
+        .OrderBy(department => department.DepartmentName)
+        .Select(department => new
+        {
+            department.DepartmentName,
+            TeacherCount = db.Staff.Count(person =>
+                person.DepartmentId == department.DepartmentId &&
+                (person.Role == "Teacher" || person.Role == "Lärare"))
+        })
+        .ToList();
+
+    foreach (var department in departments)
+    {
+        Console.WriteLine($"{department.DepartmentName}: {department.TeacherCount}");
+    }
+}
+
+void ShowStudentOverview(SchoolLab2Context db)
+{
+    var students = db.Students
+        .OrderBy(student => student.LastName)
+        .ThenBy(student => student.FirstName)
+        .Select(student => new
+        {
+            student.StudentId,
+            student.FirstName,
+            student.LastName,
+            student.Class.ClassName
+        })
+        .ToList();
+
+    var coursesByStudent = db.CourseRegistrations
+        .Join(db.Courses,
+            registration => registration.CourseId,
+            course => course.CourseId,
+            (registration, course) => new
+            {
+                registration.StudentId,
+                course.CourseName,
+                GradeLetter = db.Grades
+                    .Where(grade => grade.StudentId == registration.StudentId
+                                    && grade.CourseId == registration.CourseId)
+                    .Select(grade => grade.PossibleGrade.GradeLetter)
+                    .FirstOrDefault()
+            })
+        .OrderBy(course => course.CourseName)
+        .ToList()
+        .ToLookup(course => course.StudentId);
+
+    foreach (var student in students)
+    {
+        Console.WriteLine($"\n{student.FirstName} {student.LastName} — {student.ClassName}");
+
+        var courses = coursesByStudent[student.StudentId];
+
+        if (!courses.Any())
+        {
+            Console.WriteLine("  No course registrations");
+        }
+
+        foreach (var course in courses)
+        {
+            Console.WriteLine($"  {course.CourseName} — {course.GradeLetter ?? "No grade yet"}");
+        }
+    }
+}
+
+void SetGrade(SchoolLab2Context db)
+{
+    var registrations = (
+        from registration in db.CourseRegistrations
+        join student in db.Students on registration.StudentId equals student.StudentId
+        join course in db.Courses on registration.CourseId equals course.CourseId
+        where !db.Grades.Any(grade =>
+            grade.StudentId == registration.StudentId &&
+            grade.CourseId == registration.CourseId)
+        orderby student.LastName, student.FirstName, course.CourseName
+        select new
+        {
+            registration.StudentId,
+            registration.CourseId,
+            StudentName = student.FirstName + " " + student.LastName,
+            course.CourseName
+        }).ToList();
+
+    if (registrations.Count == 0)
+    {
+        Console.WriteLine("No registrations are waiting for a grade.");
+        return;
+    }
+
+    for (var i = 0; i < registrations.Count; i++)
+    {
+        var item = registrations[i];
+        Console.WriteLine($"{i + 1}. {item.StudentName} — {item.CourseName}");
+    }
+
+    Console.Write("Choose a registration number: ");
+    if (!int.TryParse(Console.ReadLine(), out var choice) ||
+        choice < 1 || choice > registrations.Count)
+    {
+        Console.WriteLine("Choose a registration from the list.");
+        return;
+    }
+
+    var selected = registrations[choice - 1];
+
+    var teachers = db.Staff
+        .Where(person => person.Role == "Teacher" || person.Role == "Lärare")
+        .OrderBy(person => person.LastName)
+        .ThenBy(person => person.FirstName)
+        .ToList();
+
+    if (teachers.Count == 0)
+    {
+        Console.WriteLine("No teachers are available.");
+        return;
+    }
+
+    foreach (var teacher in teachers)
+    {
+        Console.WriteLine($"{teacher.StaffId}. {teacher.FirstName} {teacher.LastName}");
+    }
+
+    Console.Write("Enter the teacher ID: ");
+    if (!int.TryParse(Console.ReadLine(), out var teacherId) ||
+        !teachers.Any(teacher => teacher.StaffId == teacherId))
+    {
+        Console.WriteLine("Choose a teacher ID from the list.");
+        return;
+    }
+
+    var possibleGrades = db.PossibleGrades.OrderBy(grade => grade.GradeLetter).ToList();
+
+    Console.Write($"Enter a grade ({string.Join(", ", possibleGrades.Select(g => g.GradeLetter))}): ");
+    var letter = Console.ReadLine()?.Trim().ToUpperInvariant();
+    var possibleGrade = possibleGrades.FirstOrDefault(grade => grade.GradeLetter == letter);
+
+    if (possibleGrade is null)
+    {
+        Console.WriteLine("Choose a grade letter from the list.");
+        return;
+    }
+
+    try
+    {
+        db.Grades.Add(new Grade
+        {
+            StudentId = selected.StudentId,
+            CourseId = selected.CourseId,
+            TeacherId = teacherId,
+            PossibleGradeId = possibleGrade.PossibleGradeId,
+            GradeDate = DateOnly.FromDateTime(DateTime.Today)
+        });
+
+        db.SaveChanges();
+        Console.WriteLine("Grade saved.");
+    }
+    catch (DbUpdateException)
+    {
+        Console.WriteLine("The grade could not be saved. Check if it has already been recorded.");
     }
 }

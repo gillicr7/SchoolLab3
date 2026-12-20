@@ -14,6 +14,8 @@ public class Grade
 
     public virtual Course Course { get; set; } = null!;
 
+    public virtual CourseRegistration CourseRegistration { get; set; } = null!;
+
     public virtual PossibleGrade PossibleGrade { get; set; } = null!;
 
     public virtual Student Student { get; set; } = null!;
